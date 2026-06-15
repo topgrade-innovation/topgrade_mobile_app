@@ -6,7 +6,8 @@ class ApiEndpoints {
   // Complete URLs
   static const String signupUrl = '${baseUrl}api/auth/signup';
   static const String signinUrl = '${baseUrl}api/auth/signin';
-  static const String phoneSigninUrl = '${baseUrl}api/auth/phone-signin';
+  static const String requestPhoneOtpUrl = '${baseUrl}api/auth/request-phone-otp';
+  static const String verifyPhoneOtpUrl = '${baseUrl}api/auth/verify-phone-otp';
   static const String profileStatusUrl = '${baseUrl}api/auth/profile-status';
   static const String profileUpdateUrl = '${baseUrl}api/auth/profile-update';
   static const String requestOtpUrl = '${baseUrl}api/auth/request-otp';

@@ -1,6 +1,5 @@
 import 'package:flutter/material.dart';
 import 'package:get/get.dart';
-import 'package:firebase_auth/firebase_auth.dart';
 
 import '../../../common/error/response_exception.dart';
 import '../../../common/error/server_exception.dart';
@@ -32,18 +31,11 @@ class AuthController extends GetxController {
   final otpController = TextEditingController();
   final _isOtpSent = false.obs;
 
-  // Firebase Auth
-  final FirebaseAuth _firebaseAuth = FirebaseAuth.instance;
-  String? _verificationId;
-  int? _resendToken;
-
   // Method to reset mobile signin form
   void resetMobileSigninForm() {
     phoneController.clear();
     otpController.clear();
     _isOtpSent.value = false;
-    _verificationId = null;
-    _resendToken = null;
   }
 
   // Check profile status after signin
@@ -505,7 +497,7 @@ class AuthController extends GetxController {
     Get.toNamed(XRoutes.signinMobile);
   }
 
-  // Send OTP using Firebase
+  // Request OTP from backend (delivered via SMS gateway)
   Future<void> sendOtp() async {
     try {
       // Basic validation (before setting loading state)
@@ -524,39 +516,24 @@ class AuthController extends GetxController {
 
       final phoneNumber = '+91${phoneController.text.trim()}';
 
-      await _firebaseAuth.verifyPhoneNumber(
-        phoneNumber: phoneNumber,
-        verificationCompleted: (PhoneAuthCredential credential) async {
-          await _signInWithCredential(credential);
-        },
-        verificationFailed: (FirebaseAuthException e) {
-          _isLoading.value = false;
-          if (e.code == 'invalid-phone-number') {
-            Snackbars.errorSnackBar('Invalid phone number format', duration: const Duration(milliseconds: 1500));
-          } else {
-            Snackbars.errorSnackBar(e.message ?? 'Verification failed', duration: const Duration(milliseconds: 1500));
-          }
-        },
-        codeSent: (String verificationId, int? resendToken) {
-          _verificationId = verificationId;
-          _resendToken = resendToken;
-          _isOtpSent.value = true;
-          _isLoading.value = false;
-          Snackbars.successSnackBar('OTP sent successfully to your phone', duration: const Duration(milliseconds: 1500));
-        },
-        codeAutoRetrievalTimeout: (String verificationId) {
-          _verificationId = verificationId;
-        },
-        timeout: const Duration(seconds: 60),
-        forceResendingToken: _resendToken,
-      );
+      await remoteSource.requestPhoneOtp(phoneNumber: phoneNumber);
+
+      _isOtpSent.value = true;
+      _isLoading.value = false;
+      Snackbars.successSnackBar('OTP sent successfully to your phone', duration: const Duration(milliseconds: 1500));
+    } on ResponseException catch (e) {
+      _isLoading.value = false;
+      Snackbars.errorSnackBar(e.message, duration: const Duration(milliseconds: 1500));
+    } on ServerException catch (e) {
+      _isLoading.value = false;
+      Snackbars.errorSnackBar(e.message, duration: const Duration(milliseconds: 1500));
     } catch (e) {
       _isLoading.value = false;
       Snackbars.errorSnackBar('Failed to send OTP. Please try again', duration: const Duration(milliseconds: 1500));
     }
   }
 
-  // Verify OTP and sign in
+  // Verify OTP with backend and sign in
   Future<void> verifyOtp() async {
     try {
       // Basic validation (before setting loading state)
@@ -570,7 +547,7 @@ class AuthController extends GetxController {
         return;
       }
 
-      if (_verificationId == null) {
+      if (!_isOtpSent.value) {
         Snackbars.errorSnackBar('Please request OTP first', duration: const Duration(milliseconds: 1500));
         return;
       }
@@ -578,45 +555,10 @@ class AuthController extends GetxController {
       // Set loading state after validation passes
       _isLoading.value = true;
 
-      // Create credential
-      final credential = PhoneAuthProvider.credential(
-        verificationId: _verificationId!,
-        smsCode: otpController.text.trim(),
-      );
-
-      // Sign in with credential
-      await _signInWithCredential(credential);
-    } catch (e) {
-      _isLoading.value = false;
-      if (e is FirebaseAuthException) {
-        if (e.code == 'invalid-verification-code') {
-          Snackbars.errorSnackBar('Invalid OTP. Please try again', duration: const Duration(milliseconds: 1500));
-        } else {
-          Snackbars.errorSnackBar(e.message ?? 'Verification failed', duration: const Duration(milliseconds: 1500));
-        }
-      } else {
-        Snackbars.errorSnackBar('Failed to verify OTP. Please try again', duration: const Duration(milliseconds: 1500));
-      }
-    }
-  }
-
-  // Sign in with Firebase credential and send token to backend
-  Future<void> _signInWithCredential(PhoneAuthCredential credential) async {
-    try {
-      // Sign in to Firebase
-      final userCredential = await _firebaseAuth.signInWithCredential(credential);
-      
-      // Get Firebase ID token
-      final firebaseToken = await userCredential.user?.getIdToken();
-
-      if (firebaseToken == null) {
-        throw Exception('Failed to get Firebase token');
-      }
-
-      // Send phone number and Firebase token to backend
-      final PhoneSigninResponseModel response = await remoteSource.phoneSignin(
+      // Verify OTP with backend and obtain login tokens
+      final PhoneSigninResponseModel response = await remoteSource.verifyPhoneOtp(
         phoneNumber: '+91${phoneController.text.trim()}',
-        firebaseToken: firebaseToken,
+        otp: otpController.text.trim(),
       );
 
       // Check if signin was successful
@@ -650,11 +592,8 @@ class AuthController extends GetxController {
           phoneController.clear();
           otpController.clear();
           _isOtpSent.value = false;
-          _verificationId = null;
-          _resendToken = null;
           _isLoading.value = false; // Reset loading state for next login
         });
-
       } else {
         _isLoading.value = false;
         Snackbars.errorSnackBar(response.message, duration: const Duration(milliseconds: 1500));
@@ -665,12 +604,9 @@ class AuthController extends GetxController {
     } on ServerException catch (e) {
       _isLoading.value = false;
       Snackbars.errorSnackBar(e.message, duration: const Duration(milliseconds: 1500));
-    } on FirebaseAuthException catch (e) {
-      _isLoading.value = false;
-      Snackbars.errorSnackBar(e.message ?? 'Authentication failed', duration: const Duration(milliseconds: 1500));
     } catch (e) {
       _isLoading.value = false;
-      Snackbars.errorSnackBar('Sign in failed. Please try again', duration: const Duration(milliseconds: 1500));
+      Snackbars.errorSnackBar('Failed to verify OTP. Please try again', duration: const Duration(milliseconds: 1500));
     }
   }
 

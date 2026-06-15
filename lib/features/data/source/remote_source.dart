@@ -55,9 +55,13 @@ abstract class RemoteSource {
     required String confirmPassword,
   });
 
-  Future<PhoneSigninResponseModel> phoneSignin({
+  Future<VerifyOtpResponseModel> requestPhoneOtp({
     required String phoneNumber,
-    required String firebaseToken,
+  });
+
+  Future<PhoneSigninResponseModel> verifyPhoneOtp({
+    required String phoneNumber,
+    required String otp,
   });
 
   Future<ProfileStatusResponseModel> getProfileStatus();
@@ -426,16 +430,65 @@ class RemoteSourceImpl extends RemoteSource {
   }
 
   @override
-  Future<PhoneSigninResponseModel> phoneSignin({
+  Future<VerifyOtpResponseModel> requestPhoneOtp({
     required String phoneNumber,
-    required String firebaseToken,
   }) async {
     try {
       final response = await dio.post(
-        ApiEndpoints.phoneSigninUrl,
+        ApiEndpoints.requestPhoneOtpUrl,
         data: {
-          'phoneNumber': phoneNumber,
-          'firebaseToken': firebaseToken,
+          'phone_number': phoneNumber,
+        },
+      );
+
+      if (response.statusCode == 200 || response.statusCode == 201) {
+        return VerifyOtpResponseModel.fromJson(response.data);
+      } else {
+        throw ServerException(
+          message: "Unexpected response code: ${response.statusCode}",
+        );
+      }
+    } catch (e) {
+      if (e is DioException) {
+        if (e.response != null) {
+          final statusCode = e.response!.statusCode;
+          final responseData = e.response!.data;
+
+          switch (statusCode) {
+            case 400:
+              final message = responseData['message'] ?? 'Invalid request';
+              throw ResponseException(message: message);
+            case 404:
+              final message = responseData['message'] ?? 'Service not found';
+              throw ResponseException(message: message);
+            case 500:
+              final message =
+                  responseData['message'] ?? 'Failed to send OTP. Please try again.';
+              throw ServerException(message: message);
+            default:
+              throw ServerException(message: 'Unexpected error occurred');
+          }
+        } else {
+          throw ServerException(
+            message: 'Network error: Please check your connection',
+          );
+        }
+      }
+      throw ServerException(message: e.toString());
+    }
+  }
+
+  @override
+  Future<PhoneSigninResponseModel> verifyPhoneOtp({
+    required String phoneNumber,
+    required String otp,
+  }) async {
+    try {
+      final response = await dio.post(
+        ApiEndpoints.verifyPhoneOtpUrl,
+        data: {
+          'phone_number': phoneNumber,
+          'otp': otp,
         },
       );
 
@@ -454,18 +507,8 @@ class RemoteSourceImpl extends RemoteSource {
 
           switch (statusCode) {
             case 400:
-              // Bad request - validation errors
-              final message = responseData['message'] ?? 'Invalid request';
-              throw ResponseException(message: message);
-            case 401:
-              // Unauthorized - invalid Firebase token
-              final message = 
-                  responseData['message'] ?? 'Invalid authentication token';
-              throw ResponseException(message: message);
-            case 403:
-              // Forbidden - Firebase token verification failed
-              final message = 
-                  responseData['message'] ?? 'Phone number verification failed';
+              // Bad request - invalid/expired OTP
+              final message = responseData['message'] ?? 'Invalid or expired OTP';
               throw ResponseException(message: message);
             case 404:
               // Not found - endpoint issue
@@ -473,8 +516,7 @@ class RemoteSourceImpl extends RemoteSource {
               throw ResponseException(message: message);
             case 409:
               // Conflict - possible duplicate entry
-              final message = 
-                  responseData['message'] ?? 'User conflict error';
+              final message = responseData['message'] ?? 'User conflict error';
               throw ResponseException(message: message);
             case 500:
               // Server error
