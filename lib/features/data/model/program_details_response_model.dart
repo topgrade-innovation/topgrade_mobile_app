@@ -35,6 +35,7 @@ class ProgramDetailsModel {
   final bool hasPurchased;
   final bool hasProgramRequested;
   final int purchaseId;
+  final int? lastWatchedTopicId;
   final int enrolledStudents;
   final List<String> skills;
   final PricingModel pricing;
@@ -53,6 +54,7 @@ class ProgramDetailsModel {
     required this.hasPurchased,
     required this.hasProgramRequested,
     required this.purchaseId,
+    this.lastWatchedTopicId,
     required this.enrolledStudents,
     required this.skills,
     required this.pricing,
@@ -73,6 +75,7 @@ class ProgramDetailsModel {
       hasPurchased: json['has_purchased'] ?? false,
       hasProgramRequested: json['has_program_requested'] ?? false,
       purchaseId: json['purchase_id'] ?? 0,
+      lastWatchedTopicId: json['last_watched_topic_id'],
       enrolledStudents: json['enrolled_students'] ?? 0,
       skills: (json['skills'] as List<dynamic>?)
               ?.map((skill) => skill.toString())
@@ -139,12 +142,14 @@ class TopicModel {
   final String topicTitle;
   final String videoUrl;
   final String? videoDuration;
+  final bool isCompleted;
 
   TopicModel({
     required this.id,
     required this.topicTitle,
     required this.videoUrl,
     this.videoDuration,
+    this.isCompleted = false,
   });
 
   factory TopicModel.fromJson(Map<String, dynamic> json) {
@@ -153,6 +158,7 @@ class TopicModel {
       topicTitle: json['topic_title'] ?? '',
       videoUrl: json['video_url'] ?? '',
       videoDuration: json['video_duration'],
+      isCompleted: json['is_completed'] ?? false,
     );
   }
 }

@@ -507,6 +507,9 @@ class _HomePageState extends State<HomePage> with TickerProviderStateMixin, Widg
               Get.toNamed(
                 '/course-details',
                 arguments: {'programId': program.id},
+              )?.then(
+                // Refresh so home progress reflects what was just watched
+                (_) => _myLearningsController.silentRefresh(),
               );
             },
             child: Container(
@@ -694,6 +697,9 @@ class _HomePageState extends State<HomePage> with TickerProviderStateMixin, Widg
               Get.toNamed(
                 '/course-details',
                 arguments: {'programId': program.id},
+              )?.then(
+                // Refresh so home progress reflects what was just watched
+                (_) => _myLearningsController.silentRefresh(),
               );
             },
             child: Container(

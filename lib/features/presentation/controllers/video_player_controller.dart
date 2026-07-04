@@ -73,12 +73,24 @@ class VideoPlayerScreenController extends GetxController {
   Duration _lastApiUpdatePosition = Duration.zero;
   static const Duration _apiUpdateInterval = Duration(seconds: 30);
 
+  // Latest known playback state, used to flush progress on finish/switch/close
+  Duration _latestPosition = Duration.zero;
+  Duration _latestDuration = Duration.zero;
+  int _lastSentSeconds = -1;
+
+  // Invalidates in-flight video loads on switch/close so a controller that
+  // finishes setup late doesn't keep playing with no widget attached
+  int _loadGeneration = 0;
+
   var hasPurchased = false.obs;
   var purchaseId = 0.obs;
   var currentTopicId = 0.obs;
 
   var playlist = <VideoItem>[].obs;
   var moduleStructure = <ModuleVideoStructure>[].obs;
+
+  // Topic ids the user has completed, shown as a check icon in the playlist
+  var completedTopicIds = <int>{}.obs;
 
   BetterPlayerConfiguration get _playerConfig => BetterPlayerConfiguration(
     autoPlay: true,
@@ -122,6 +134,7 @@ class VideoPlayerScreenController extends GetxController {
 
   @override
   void onClose() {
+    _flushProgress();
     betterPlayerController.value?.dispose();
     betterPlayerController.value = null;
     super.onClose();
@@ -134,6 +147,10 @@ class VideoPlayerScreenController extends GetxController {
         break;
       case BetterPlayerEventType.progress:
         final position = event.parameters?['progress'] as Duration?;
+        final duration = event.parameters?['duration'] as Duration?;
+        if (duration != null && duration > Duration.zero) {
+          _latestDuration = duration;
+        }
         if (position != null) _handlePositionUpdate(position);
         break;
       case BetterPlayerEventType.exception:
@@ -142,7 +159,14 @@ class VideoPlayerScreenController extends GetxController {
         debugPrint('❌ BetterPlayer exception: ${event.parameters}');
         break;
       case BetterPlayerEventType.finished:
-        if (hasNextVideo) playNextVideo();
+        // Defer past the event dispatch: disposing the player inside its own
+        // event callback mutates the listener list better_player is still
+        // iterating, crashing and breaking next-video autoplay
+        Future.microtask(() {
+          if (isClosed) return;
+          _flushProgress(completed: true);
+          if (hasNextVideo) playNextVideo();
+        });
         break;
       default:
         break;
@@ -151,6 +175,7 @@ class VideoPlayerScreenController extends GetxController {
 
   void _handlePositionUpdate(Duration position) {
     final isPlaying = betterPlayerController.value?.isPlaying() ?? false;
+    if (isPlaying) _latestPosition = position;
 
     if (isPlaying &&
         position.inSeconds >=
@@ -166,6 +191,18 @@ class VideoPlayerScreenController extends GetxController {
         debugPrint('❌ API update blocked - missing purchase requirements');
       }
     }
+  }
+
+  /// Sends the last known position (or the full duration when [completed])
+  /// so progress isn't lost when a video ends, is switched, or the screen
+  /// is closed between the 30s interval updates.
+  void _flushProgress({bool completed = false}) {
+    final seconds =
+        completed && _latestDuration > Duration.zero
+            ? _latestDuration.inSeconds
+            : _latestPosition.inSeconds;
+    if (seconds <= 0 || seconds == _lastSentSeconds) return;
+    _updateProgressToServer(seconds);
   }
 
   void _initializeFromServerData(Map<String, dynamic> args) {
@@ -190,6 +227,9 @@ class VideoPlayerScreenController extends GetxController {
               final topicTitle = topic['topic_title'] ?? 'Unknown Topic';
               final videoUrl = topic['video_url'] ?? '';
               final videoDuration = topic['video_duration'] ?? '00:00';
+              if (topic['is_completed'] == true) {
+                completedTopicIds.add(topicId);
+              }
 
               if (videoUrl.isNotEmpty) {
                 String fullVideoUrl = videoUrl;
@@ -265,11 +305,18 @@ class VideoPlayerScreenController extends GetxController {
     if (index < 0 || index >= playlist.length) return;
 
     try {
+      // Flush the outgoing video's progress before switching topics
+      _flushProgress();
+
       isLoading.value = true;
       hasError.value = false;
       currentVideoIndex.value = index;
       currentVideo.value = playlist[index];
+      currentTopicId.value = playlist[index].id;
       _lastApiUpdatePosition = Duration.zero;
+      _latestPosition = Duration.zero;
+      _latestDuration = Duration.zero;
+      _lastSentSeconds = -1;
 
       // Dispose old controller and clear so widget removes it
       betterPlayerController.value?.dispose();
@@ -281,8 +328,16 @@ class VideoPlayerScreenController extends GetxController {
       );
 
       // Create fresh controller for this video
+      final generation = ++_loadGeneration;
       final newController = BetterPlayerController(_playerConfig);
       await newController.setupDataSource(dataSource);
+
+      // Screen was closed or another video was requested while this one
+      // was loading — dispose immediately or it keeps playing unattached
+      if (isClosed || generation != _loadGeneration) {
+        newController.dispose();
+        return;
+      }
       betterPlayerController.value = newController;
 
       debugPrint('✅ Video loaded: ${playlist[index].title}');
@@ -348,14 +403,23 @@ class VideoPlayerScreenController extends GetxController {
       return;
     }
 
+    // Snapshot before any await — the current video can change mid-request
+    final topicId = currentTopicId.value;
+    final durationSeconds = _latestDuration.inSeconds;
+    _lastSentSeconds = watchTimeSeconds;
+
     try {
       final response = await _remoteSource.updateLearningProgress(
-        topicId: currentTopicId.value,
+        topicId: topicId,
         purchaseId: purchaseId.value,
         watchTimeSeconds: watchTimeSeconds,
+        totalDurationSeconds: durationSeconds > 0 ? durationSeconds : null,
       );
 
       if (response.success) {
+        if (response.topicProgress.isCompleted) {
+          completedTopicIds.add(topicId);
+        }
         debugPrint('✅ API: Progress updated successfully!');
       } else {
         debugPrint('❌ API: Progress update failed - ${response.message}');

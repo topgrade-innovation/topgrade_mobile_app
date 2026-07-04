@@ -19,6 +19,8 @@ if (keystorePropertiesFile.exists()) {
 android {
     namespace = "com.topgrade.app"
     compileSdk = flutter.compileSdkVersion
+    // Pin the NDK that emits 16 KB page-aligned native libs (Android 15+/Play requirement)
+    ndkVersion = "27.0.12077973"
 
     compileOptions {
         sourceCompatibility = JavaVersion.VERSION_11

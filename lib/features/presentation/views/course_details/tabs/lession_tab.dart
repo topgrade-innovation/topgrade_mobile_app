@@ -223,6 +223,10 @@ class _LessonsTabState extends State<LessonsTab> {
                                                 topic.videoUrl.isEmpty
                                                     ? themeController.textColor
                                                         .withValues(alpha: 0.1)
+                                                    : topic.isCompleted
+                                                    ? Colors.green.withValues(
+                                                      alpha: 0.1,
+                                                    )
                                                     : themeController
                                                         .primaryColor
                                                         .withValues(alpha: 0.1),
@@ -272,6 +276,8 @@ class _LessonsTabState extends State<LessonsTab> {
                                                                                         t.videoUrl,
                                                                                     'video_duration':
                                                                                         t.videoDuration,
+                                                                                    'is_completed':
+                                                                                        t.isCompleted,
                                                                                   },
                                                                                 )
                                                                                 .toList(),
@@ -312,6 +318,14 @@ class _LessonsTabState extends State<LessonsTab> {
                                                                       ?.program
                                                                       .purchaseId,
                                                             },
+                                                          )?.then(
+                                                            // Refresh so
+                                                            // completion checks
+                                                            // reflect what was
+                                                            // watched
+                                                            (_) =>
+                                                                _controller
+                                                                    .refreshProgramDetails(),
                                                           );
                                                         } else {
                                                           // Fallback to simple navigation
@@ -345,6 +359,8 @@ class _LessonsTabState extends State<LessonsTab> {
                                             child: Icon(
                                               topic.videoUrl.isEmpty
                                                   ? Icons.lock
+                                                  : topic.isCompleted
+                                                  ? Icons.check
                                                   : Icons.play_arrow,
                                               size: XSizes.iconSizeXs,
                                               color:
@@ -354,6 +370,8 @@ class _LessonsTabState extends State<LessonsTab> {
                                                           .withValues(
                                                             alpha: 0.4,
                                                           )
+                                                      : topic.isCompleted
+                                                      ? Colors.green
                                                       : themeController
                                                           .primaryColor,
                                             ),

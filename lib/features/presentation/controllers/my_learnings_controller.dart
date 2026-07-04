@@ -122,6 +122,28 @@ class MyLearningsController extends GetxController {
     await fetchAllLearnings();
   }
 
+  /// Refetch without toggling the loading state, so progress shown on the
+  /// home screen updates in place after returning from a course
+  Future<void> silentRefresh() async {
+    try {
+      final response = await _remoteSource.getMyLearnings();
+      if (response.success) {
+        allLearnings.value = response.learnings;
+        statistics.value = response.statistics;
+        inProgressLearnings.value =
+            response.learnings
+                .where((learning) => learning.progress.isInProgress)
+                .toList();
+        completedLearnings.value =
+            response.learnings
+                .where((learning) => learning.progress.isCompleted)
+                .toList();
+      }
+    } catch (_) {
+      // Keep showing the existing data on a failed silent refresh
+    }
+  }
+
   // Get learnings by status
   List<LearningModel> getLearningsByStatus(String status) {
     switch (status.toLowerCase()) {

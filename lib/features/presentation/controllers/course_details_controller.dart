@@ -68,6 +68,21 @@ class CourseDetailsController extends GetxController {
     fetchProgramDetails();
   }
 
+  /// Refetch without toggling the loading state, so returning from the
+  /// video player updates topic completion without a full-screen spinner
+  Future<void> refreshProgramDetails() async {
+    try {
+      final response = await _remoteSource.getProgramDetails(
+        programId: programId,
+      );
+      if (response.success) {
+        programDetails.value = response;
+      }
+    } catch (_) {
+      // Keep showing the existing data on a failed silent refresh
+    }
+  }
+
   // Helper methods
   bool get hasData => programDetails.value != null;
   ProgramDetailsModel? get program => programDetails.value?.program;

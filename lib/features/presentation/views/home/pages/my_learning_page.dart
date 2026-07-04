@@ -317,7 +317,7 @@ class _MyLearningPageState extends State<MyLearningPage>
               Get.toNamed(
                 '/course-details',
                 arguments: {'programId': bookmark.program.id},
-              );
+              )?.then((_) => _myLearningsController.silentRefresh());
             },
             child: Container(
               margin: EdgeInsets.only(bottom: XSizes.marginMd),
@@ -753,7 +753,7 @@ class _MyLearningPageState extends State<MyLearningPage>
               Get.toNamed(
                 '/course-details',
                 arguments: {'programId': learning.program.id},
-              );
+              )?.then((_) => _myLearningsController.silentRefresh());
             },
             child: Container(
               margin: EdgeInsets.only(bottom: XSizes.marginMd),

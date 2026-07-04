@@ -10,6 +10,7 @@ import '../../controllers/bookmarks_controller.dart';
 import '../../../../utils/constants/sizes.dart';
 import '../../../../utils/constants/fonts.dart';
 import '../../../../utils/constants/api_endpoints.dart';
+import '../../../data/model/program_details_response_model.dart';
 
 class CourseDetailsScreen extends StatefulWidget {
   const CourseDetailsScreen({super.key});
@@ -419,14 +420,46 @@ class _CourseDetailsScreenState extends State<CourseDetailsScreen> {
                               final syllabusData = _controller.syllabus;
                               if (syllabusData != null &&
                                   syllabusData.modules.isNotEmpty) {
-                                // Get first module and first topic
-                                final firstModule = syllabusData.modules.first;
+                                // Resume where the user left off: last watched
+                                // topic, else first incomplete, else first video
+                                final lastWatchedId =
+                                    _controller.program?.lastWatchedTopicId;
+                                ModuleModel? lastWatchedModule;
+                                TopicModel? lastWatchedTopic;
+                                ModuleModel? firstIncompleteModule;
+                                TopicModel? firstIncompleteTopic;
+                                ModuleModel? firstPlayableModule;
+                                TopicModel? firstPlayableTopic;
+
+                                for (final m in syllabusData.modules) {
+                                  for (final t in m.topics) {
+                                    if (t.videoUrl.isEmpty) continue;
+                                    if (firstPlayableTopic == null) {
+                                      firstPlayableModule = m;
+                                      firstPlayableTopic = t;
+                                    }
+                                    if (!t.isCompleted &&
+                                        firstIncompleteTopic == null) {
+                                      firstIncompleteModule = m;
+                                      firstIncompleteTopic = t;
+                                    }
+                                    if (t.id == lastWatchedId) {
+                                      lastWatchedModule = m;
+                                      lastWatchedTopic = t;
+                                    }
+                                  }
+                                }
+
+                                final firstModule =
+                                    lastWatchedModule ??
+                                    firstIncompleteModule ??
+                                    firstPlayableModule;
                                 final firstTopic =
-                                    firstModule.topics.isNotEmpty
-                                        ? firstModule.topics.first
-                                        : null;
-          
-                                if (firstTopic != null) {
+                                    lastWatchedTopic ??
+                                    firstIncompleteTopic ??
+                                    firstPlayableTopic;
+
+                                if (firstTopic != null && firstModule != null) {
                                   final syllabusJson = {
                                     'total_modules': syllabusData.totalModules,
                                     'total_topics': syllabusData.totalTopics,
@@ -446,6 +479,8 @@ class _CourseDetailsScreenState extends State<CourseDetailsScreen> {
                                                             'video_url': t.videoUrl,
                                                             'video_duration':
                                                                 t.videoDuration,
+                                                            'is_completed':
+                                                                t.isCompleted,
                                                           },
                                                         )
                                                         .toList(),
@@ -466,6 +501,10 @@ class _CourseDetailsScreenState extends State<CourseDetailsScreen> {
                                       'hasPurchased': _controller.program?.hasPurchased,
                                       'purchaseId': _controller.program?.purchaseId,
                                     },
+                                  )?.then(
+                                    // Refresh so completion checks reflect
+                                    // what was watched in the player
+                                    (_) => _controller.refreshProgramDetails(),
                                   );
                                 }
                               }

@@ -114,6 +114,7 @@ abstract class RemoteSource {
     required int topicId,
     required int purchaseId,
     required int watchTimeSeconds,
+    int? totalDurationSeconds,
   });
 
   // Notification endpoints
@@ -1188,6 +1189,7 @@ class RemoteSourceImpl extends RemoteSource {
     required int topicId,
     required int purchaseId,
     required int watchTimeSeconds,
+    int? totalDurationSeconds,
   }) async {
     try {
       final response = await dio.post(
@@ -1196,6 +1198,8 @@ class RemoteSourceImpl extends RemoteSource {
           'topic_id': topicId,
           'purchase_id': purchaseId,
           'watch_time_seconds': watchTimeSeconds,
+          if (totalDurationSeconds != null && totalDurationSeconds > 0)
+            'total_duration_seconds': totalDurationSeconds,
         },
       );
 

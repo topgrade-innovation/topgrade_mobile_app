@@ -15,21 +15,18 @@ class VideoPlayerScreen extends StatefulWidget {
 
 class _VideoPlayerScreenState extends State<VideoPlayerScreen> {
   late final VideoPlayerScreenController _controller;
+  late final String _controllerTag;
 
   @override
   void initState() {
     super.initState();
-    _controller = Get.put(
-      VideoPlayerScreenController(),
-      tag: DateTime.now().millisecondsSinceEpoch.toString(),
-    );
+    _controllerTag = DateTime.now().millisecondsSinceEpoch.toString();
+    _controller = Get.put(VideoPlayerScreenController(), tag: _controllerTag);
   }
 
   @override
   void dispose() {
-    Get.delete<VideoPlayerScreenController>(
-      tag: _controller.hashCode.toString(),
-    );
+    Get.delete<VideoPlayerScreenController>(tag: _controllerTag);
     super.dispose();
   }
 
@@ -405,6 +402,9 @@ class _VideoPlayerScreenState extends State<VideoPlayerScreen> {
                                     final isCurrentVideo =
                                         videoIndex ==
                                         _controller.currentVideoIndex.value;
+                                    final isCompleted = _controller
+                                        .completedTopicIds
+                                        .contains(video.id);
 
                                     return Container(
                                       margin: EdgeInsets.only(
@@ -412,25 +412,25 @@ class _VideoPlayerScreenState extends State<VideoPlayerScreen> {
                                         right: XSizes.marginSm,
                                         bottom: XSizes.marginXs,
                                       ),
-                                      decoration: BoxDecoration(
-                                        color:
+                                      child: ListTile(
+                                        tileColor:
                                             isCurrentVideo
                                                 ? themeController.primaryColor
                                                     .withValues(alpha: 0.1)
-                                                : Colors.transparent,
-                                        borderRadius: BorderRadius.circular(
-                                          XSizes.borderRadiusSm,
-                                        ),
-                                        border:
-                                            isCurrentVideo
-                                                ? Border.all(
-                                                  color: themeController
-                                                      .primaryColor
-                                                      .withValues(alpha: 0.3),
-                                                )
                                                 : null,
-                                      ),
-                                      child: ListTile(
+                                        shape: RoundedRectangleBorder(
+                                          borderRadius: BorderRadius.circular(
+                                            XSizes.borderRadiusSm,
+                                          ),
+                                          side:
+                                              isCurrentVideo
+                                                  ? BorderSide(
+                                                    color: themeController
+                                                        .primaryColor
+                                                        .withValues(alpha: 0.3),
+                                                  )
+                                                  : BorderSide.none,
+                                        ),
                                         contentPadding: EdgeInsets.symmetric(
                                           horizontal: XSizes.paddingSm,
                                           vertical: XSizes.paddingXs,
@@ -451,12 +451,16 @@ class _VideoPlayerScreenState extends State<VideoPlayerScreen> {
                                                 child: Icon(
                                                   isCurrentVideo
                                                       ? Icons.play_arrow
+                                                      : isCompleted
+                                                      ? Icons.check_circle
                                                       : Icons
                                                           .play_circle_outline,
                                                   color:
                                                       isCurrentVideo
                                                           ? themeController
                                                               .primaryColor
+                                                          : isCompleted
+                                                          ? Colors.green
                                                           : themeController
                                                               .textColor
                                                               .withValues(
@@ -517,6 +521,12 @@ class _VideoPlayerScreenState extends State<VideoPlayerScreen> {
                                                   color:
                                                       themeController
                                                           .primaryColor,
+                                                  size: 14,
+                                                )
+                                                : isCompleted
+                                                ? Icon(
+                                                  Icons.check_circle,
+                                                  color: Colors.green,
                                                   size: 14,
                                                 )
                                                 : null,
