@@ -7,6 +7,7 @@ import '../../../controllers/categories_controller.dart';
 import '../../../controllers/landing_controller.dart';
 import '../../../controllers/carousel_controller.dart';
 import '../../../controllers/my_learnings_controller.dart';
+import '../../../controllers/auth_controller.dart';
 import '../../../../../utils/constants/sizes.dart';
 import '../../../../../utils/constants/fonts.dart';
 import '../../../../../utils/constants/api_endpoints.dart';
@@ -32,9 +33,6 @@ class _HomePageState extends State<HomePage> with TickerProviderStateMixin, Widg
 
   // Current carousel index for indicators
   int _currentCarouselIndex = 0;
-  
-  // User name
-  String _userName = 'User';
 
   @override
   void initState() {
@@ -104,13 +102,12 @@ class _HomePageState extends State<HomePage> with TickerProviderStateMixin, Widg
     _myLearningsController.fetchAllLearnings();
   }
 
-  // Load user name from storage
+  // Load user name from storage into the shared reactive field so the
+  // greeting updates instantly when the profile is completed.
   Future<void> _loadUserName() async {
     final fullname = await TokenHelper.getUserFullname();
-    if (fullname != null && fullname.isNotEmpty && mounted) {
-      setState(() {
-        _userName = fullname;
-      });
+    if (fullname != null && fullname.isNotEmpty) {
+      Get.find<AuthController>().userFullname.value = fullname;
     }
   }
 
@@ -319,15 +316,18 @@ class _HomePageState extends State<HomePage> with TickerProviderStateMixin, Widg
                       color: themeController.textColor,
                     ),
                   ),
-                  Text(
-                    _userName,
-                    style: TextStyle(
-                      fontSize: XSizes.textSizeLg,
-                      fontFamily: XFonts.lexend,
-                      color: themeController.primaryColor,
-                      fontWeight: FontWeight.bold,
-                    ),
-                  ),
+                  Obx(() {
+                    final name = Get.find<AuthController>().userFullname.value;
+                    return Text(
+                      name.isNotEmpty ? name : 'User',
+                      style: TextStyle(
+                        fontSize: XSizes.textSizeLg,
+                        fontFamily: XFonts.lexend,
+                        color: themeController.primaryColor,
+                        fontWeight: FontWeight.bold,
+                      ),
+                    );
+                  }),
                 ],
               ),
             ],

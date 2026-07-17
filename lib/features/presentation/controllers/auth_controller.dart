@@ -11,6 +11,7 @@ import '../../data/model/signup_response_model.dart';
 import '../../data/model/reset_password_response_model.dart';
 import '../../data/model/verify_otp_response_model.dart';
 import '../../data/model/phone_signin_response_model.dart';
+import '../../data/model/profile_status_response_model.dart';
 import '../routes/routes.dart';
 import 'notification_controller.dart';
 
@@ -19,6 +20,18 @@ enum ResetStep { email, otp, newPassword }
 class AuthController extends GetxController {
   late RemoteSourceImpl remoteSource;
   final _isLoading = false.obs;
+
+  // Reactive display name so the home greeting updates instantly after the
+  // profile is completed, without waiting for a tab switch.
+  final userFullname = ''.obs;
+
+  // Load the stored name into the reactive field (called on app/home start)
+  Future<void> loadStoredName() async {
+    final name = await TokenHelper.getUserFullname();
+    if (name != null && name.trim().isNotEmpty) {
+      userFullname.value = name.trim();
+    }
+  }
 
   // TextField Controllers for sign-in form
   final emailController = TextEditingController();
@@ -90,8 +103,19 @@ class AuthController extends GetxController {
     }
   }
 
+  // Fetch profile status without navigating (used by the home-screen prompt).
+  // Returns null on any error so the caller can simply skip the prompt.
+  Future<ProfileStatusResponseModel?> fetchProfileStatus() async {
+    try {
+      return await remoteSource.getProfileStatus();
+    } catch (e) {
+      debugPrint('fetchProfileStatus failed: $e');
+      return null;
+    }
+  }
+
   // Update profile method
-  Future<void> updateProfile() async {
+  Future<void> updateProfile({bool fromSheet = false}) async {
     try {
       _isLoading.value = true;
 
@@ -127,11 +151,19 @@ class AuthController extends GetxController {
             email: response.user!.email,
             phoneNumber: response.user!.phoneNumber,
           );
+          userFullname.value = response.user!.fullname;
         }
-        
+
         // Clear form
         profileNameController.clear();
         profileEmailController.clear();
+
+        // When triggered from the home-screen bottom sheet the user is
+        // already on home — just close the sheet, don't navigate away.
+        if (fromSheet) {
+          Get.back();
+          return;
+        }
 
         // Navigate based on area of interest status
         if (response.hasAreaOfInterest) {

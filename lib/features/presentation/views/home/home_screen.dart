@@ -1,18 +1,64 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_svg/flutter_svg.dart';
 import 'package:get/get.dart';
+import '../../controllers/auth_controller.dart';
 import '../../controllers/bottom_nav_controller.dart';
 import '../../controllers/theme_controller.dart';
 import '../../../../utils/constants/icons.dart';
 import '../../../../utils/constants/sizes.dart';
 import '../../../../utils/constants/fonts.dart';
+import '../../../../utils/helpers/token_helper.dart';
 import 'pages/home_page.dart';
 import 'pages/my_learning_page.dart';
 import 'pages/notifications_page.dart';
 import 'pages/profile_page.dart';
+import 'widgets/complete_email_dialog.dart';
 
-class HomeScreen extends StatelessWidget {
+class HomeScreen extends StatefulWidget {
   const HomeScreen({super.key});
+
+  @override
+  State<HomeScreen> createState() => _HomeScreenState();
+}
+
+class _HomeScreenState extends State<HomeScreen> {
+  bool _sheetShown = false;
+
+  @override
+  void initState() {
+    super.initState();
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      _checkTempEmail();
+    });
+  }
+
+  // Phone-OTP users start with a placeholder email; force them to set a real
+  // one via a mandatory bottom sheet before they use the app. We ask the
+  // server (source of truth, temp-email aware) rather than local storage,
+  // which may be empty for users upgrading from an older app version.
+  Future<void> _checkTempEmail() async {
+    if (_sheetShown || !mounted) return;
+
+    final authController = Get.find<AuthController>();
+    final status = await authController.fetchProfileStatus();
+    if (status == null || status.isProfileComplete) return;
+
+    if (!mounted) return;
+    _sheetShown = true;
+
+    // The status endpoint only returns the user object once the profile is
+    // complete, so fall back to the locally stored name for prefill. Show the
+    // name field if the server reports no name OR we have no name to submit,
+    // otherwise submitting a hidden empty name would fail validation.
+    final localName = (await TokenHelper.getUserFullname() ?? '').trim();
+    final needsName = !status.hasName || localName.isEmpty;
+
+    authController.profileNameController.text = localName;
+    authController.profileEmailController.clear();
+
+    if (!mounted) return;
+    await showCompleteEmailDialog(context, needsName: needsName);
+  }
 
   @override
   Widget build(BuildContext context) {
